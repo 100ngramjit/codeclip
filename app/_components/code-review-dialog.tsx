@@ -112,7 +112,7 @@ const CodeReviewDialog = ({
 
   const getSeverityBadge = (severity: string) => {
     const variants = {
-      high: "destructive",
+      high: "default",
       medium: "secondary",
       low: "outline",
     } as const;
