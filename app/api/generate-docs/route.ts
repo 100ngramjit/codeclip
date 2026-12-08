@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import OpenAI from "openai";
-import { extractJson } from "../_utils/extractJson";
+import { parseAiJson } from "../_utils/extractJson";
 
 const openai = new OpenAI({
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -32,7 +32,7 @@ Output the result as JSON like below without the json identifier backticks at th
     {
       "name": "",
       "description": "",
-      "props": [{ "name": "", "type": "", "required": true/false, "description": "" }],
+      "props": [{ "name": "", "type": "", "required": true, "description": "" }],
       "usage": "component usage example"
     }
   ],
@@ -57,19 +57,20 @@ ${content}
       messages: [
         {
           role: "system",
-          content: "You are a senior code documentation assistant.",
+          content:
+            "You are a senior code documentation assistant. Always respond with strictly valid JSON only (no outer markdown fences, no commentary). Escape all double quotes, backslashes, and newlines inside JSON string values.",
         },
         { role: "user", content: prompt },
       ],
-      max_tokens: 4000,
+      max_tokens: 6000,
       temperature: 0.1,
     });
 
-    const rawContent = extractJson(response.choices[0]?.message.content);
-
-    // DEBUG: Log to ensure actual content
-    if (!rawContent) {
-      console.error("AI returned empty content.");
+    const messageContent = response.choices[0]?.message.content;
+    if (!messageContent?.trim()) {
+      console.error("AI returned empty content.", {
+        finishReason: response.choices[0]?.finish_reason,
+      });
       return new Response(
         JSON.stringify({ error: "AI returned empty documentation." }),
         {
@@ -81,10 +82,9 @@ ${content}
 
     let documentation = {};
     try {
-      documentation = JSON.parse(rawContent);
+      documentation = parseAiJson(messageContent);
     } catch (e) {
-      // Optional: Write the content to console for further inspection
-      console.error("Failed to parse JSON from AI:\n", rawContent);
+      console.error("Failed to parse JSON from AI:\n", messageContent);
       return new Response(
         JSON.stringify({
           error: "Failed to parse documentation JSON from AI output.",

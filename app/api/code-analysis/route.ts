@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import OpenAI from "openai";
-import { extractJson } from "../_utils/extractJson";
+import { parseAiJson } from "../_utils/extractJson";
 
 const openai = new OpenAI({
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -99,15 +99,32 @@ ${content}
     const response = await openai.chat.completions.create({
       model: process.env.OPENROUTER_MODEL || "z-ai/glm-4.5-air:free",
       messages: [
-        { role: "system", content: "You are a senior static analysis bot." },
+        {
+          role: "system",
+          content:
+            "You are a senior static analysis bot. Always respond with strictly valid JSON only (no markdown fences, no commentary). Escape all double quotes and newlines inside JSON string values.",
+        },
         { role: "user", content: prompt },
       ],
-      max_tokens: 4000,
+      max_tokens: 6000,
       temperature: 0.1,
     });
 
-    const rawContent = extractJson(response.choices[0]?.message.content);
-    const analysis = JSON.parse(rawContent);
+    const messageContent = response.choices[0]?.message.content;
+    if (!messageContent?.trim()) {
+      console.error("Analysis Error: AI returned empty content.", {
+        finishReason: response.choices[0]?.finish_reason,
+      });
+      return new Response(
+        JSON.stringify({ error: "AI returned empty analysis." }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    const analysis = parseAiJson(messageContent);
 
     return new Response(JSON.stringify({ analysis }), {
       status: 200,

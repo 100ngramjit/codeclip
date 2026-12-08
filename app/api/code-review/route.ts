@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import OpenAI from "openai";
-import { extractJson } from "../_utils/extractJson";
+import { parseAiJson } from "../_utils/extractJson";
 
 const openai = new OpenAI({
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -52,16 +52,26 @@ ${content}
         {
           role: "system",
           content:
-            "You are a senior code reviewer with expertise in best practices, performance, and maintainability.",
+            "You are a senior code reviewer with expertise in best practices, performance, and maintainability. Always respond with strictly valid JSON only (no markdown fences, no commentary). Escape all double quotes and newlines inside JSON string values.",
         },
         { role: "user", content: prompt },
       ],
-      max_tokens: 3000,
+      max_tokens: 4500,
       temperature: 0.1,
     });
 
-    const rawContent = extractJson(response.choices[0]?.message.content);
-    const reviewResult = JSON.parse(rawContent);
+    const messageContent = response.choices[0]?.message.content;
+    if (!messageContent?.trim()) {
+      console.error("Code Review Error: AI returned empty content.", {
+        finishReason: response.choices[0]?.finish_reason,
+      });
+      return new Response(JSON.stringify({ error: "Failed to review code" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    const reviewResult = parseAiJson(messageContent);
 
     return new Response(JSON.stringify({ reviewResult }), {
       status: 200,
